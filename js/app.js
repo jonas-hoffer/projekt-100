@@ -150,6 +150,10 @@ function tagebuch() {
       <p class="klein leise" style="text-align:center;margin-top:12px">Tagesziel ${fmt(z.ziel)} kcal · <button class="link" style="padding:0" data-rechnung>so gerechnet</button></p>
     </section>
 
+    ${Z.einfuehrung ? '' : `<section class="karte"><h2>Willkommen bei Projekt 100</h2>
+      <p style="margin-top:6px">Dein Plan, die Spielregeln, alle Tipps und eine kurze Anleitung zur App stehen unter „Tipps“. Schau einmal rein, das dauert zwei Minuten.</p>
+      <div style="display:flex;gap:16px;margin-top:10px"><button class="link" style="padding:0" data-ansicht="tipps">Plan ansehen</button><button class="link" style="padding:0" data-einfuehrung-weg>Ausblenden</button></div></section>`}
+
     <section class="karte"><div class="karte-kopf"><h2>Für dich</h2></div><div style="margin-top:10px">
       ${zeigen.map(tippHtml).join('')}</div>
       ${tipps.length > 2 ? `<button class="link" data-ansicht="tipps">Alle ${tipps.length} Hinweise</button>` : ''}</section>
@@ -259,10 +263,39 @@ const SPIELREGELN = [
   ['Der Wochenschnitt zählt', 'Jeden Morgen wiegen. Die Waage schwankt um 1 bis 2 kg, der Schnitt nicht.'],
   ['2 Wochen Pause nach Woche 10', 'Auf Erhaltung essen, Training normal. Danach weiter.'],
 ];
+const BEDIENUNG = [
+  ['Essen eintragen', 'Bei jeder Mahlzeit auf +. Barcode scannen, nach Lebensmitteln suchen oder nur die Kalorien schnell eintragen. Was du oft isst, steht danach unter „Zuletzt“.'],
+  ['Morgens wiegen', 'Nach der Toilette, vor dem Essen. Unten im Tagebuch eintragen. Die App rechnet mit dem Wochenschnitt, nicht mit dem Einzelwert.'],
+  ['Abends Schritte und Gym', 'Schritte von der Uhr oder dem Handy eintragen, Gym-Minuten antippen. Dein Tagesziel steigt dann um das, was du verbraucht hast.'],
+  ['Der Wochenabgleich', 'Ab Woche 3 vergleicht die App jede Woche, was du gegessen hast, mit dem, was die Waage sagt, und passt dein Ziel an. Je ehrlicher du einträgst, desto genauer wird es.'],
+  ['Bankdrücken-Check', 'Unter Fortschritt einmal pro Woche den schwersten Satz eintragen. Fällt er zweimal hintereinander, sagt dir die App, was zu tun ist.'],
+  ['Auf den Startbildschirm', 'Im Chrome-Menü (drei Punkte oben rechts) „Zum Startbildschirm hinzufügen“ wählen. Dann öffnet sich die App wie jede andere.'],
+];
+const kgG = x => Number.isInteger(+x) ? String(+x) : kg1(x);
+function planHtml() {
+  const p = Z.profil, ab = p.startKg - p.zielKg;
+  let wochen = Math.max(1, Math.ceil(ab * 7700 / (p.defizit * 7)));
+  const pause = p.pauseNachWoche && wochen > p.pauseNachWoche;
+  if (pause) wochen += p.pauseWochen;
+  const monat = iso => R.ausIso(iso).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+  const kurz = iso => R.ausIso(iso).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' });
+  const pauseAb = R.plusTage(p.start, p.pauseNachWoche * 7);
+  const zeile = (a, b) => `<tr><td>${a}</td><td>${b}</td></tr>`;
+  return `<p style="margin-top:8px">${kgG(p.startKg)} → ${kgG(p.zielKg)} kg. 1 kg Fett sind rund 7.700 kcal. Mit ${fmt(p.defizit)} kcal am Tag unter deinem Bedarf
+      sind das knapp ${kg1(p.defizit * 7 / 7700)} kg pro Woche. Langsam genug, dass die Kraft bleibt.</p>
+    <table class="rechnung" style="margin-top:10px">
+      ${zeile('Start', kurz(p.start))}
+      ${pause ? zeile(`Pause, 2 Wochen`, `ab ${kurz(pauseAb)}`) : ''}
+      ${zeile(`${kgG(p.zielKg)} kg`, `etwa ${monat(R.plusTage(p.start, wochen * 7))}`)}
+      ${p.bonusKg < p.zielKg ? zeile(`Bonus ${kgG(p.bonusKg)} kg`, 'danach, wenn du willst') : ''}</table>
+    <p class="klein leise" style="margin-top:8px">Das ist die Rechnung auf dem Papier. Wann es wirklich so weit ist, zeigt die Prognose unter Fortschritt.</p>`;
+}
 function tippsAnsicht() {
   const h = heute();
   const t = tippsFuer({ zustand: Z, datum: h, stunde: new Date().getHours(), istHeute: true });
   return `<header class="kopf"><h1>Tipps</h1></header>
+    <section class="karte"><h2>Dein Plan</h2>${planHtml()}</section>
+    <section class="karte"><h2>So nutzt du die App</h2><div style="margin-top:6px">${BEDIENUNG.map(([a, b]) => `<details class="sammlung"><summary>${a}</summary><p>${b}</p></details>`).join('')}</div></section>
     <section class="karte"><h2>Für dich heute</h2><div style="margin-top:10px">${t.length ? t.map(tippHtml).join('') : '<p class="klein leise">Gerade nichts Besonderes. Weiter so.</p>'}</div></section>
     <section class="karte"><h2>Tipp des Tages</h2><div style="margin-top:10px">${tippHtml(tagestipp(h))}</div></section>
     <section class="karte"><h2>Die Spielregeln</h2><div style="margin-top:6px">${SPIELREGELN.map(([a, b]) => `<details class="sammlung"><summary>${a}</summary><p>${b}</p></details>`).join('')}</div></section>
@@ -309,7 +342,8 @@ app.addEventListener('click', e => {
   const b = e.target.closest('button, li[data-eintrag], li[data-bank-weg]');
   if (!b) return;
   const d = b.dataset;
-  if (d.ansicht) { ansicht = d.ansicht; if (ansicht === 'tagebuch') datum = heute(); zeichnen(); scrollTo(0, 0); return; }
+  if ('einfuehrungWeg' in d) { Z.einfuehrung = true; speichern(); zeichnen(); return; }
+  if (d.ansicht) { ansicht = d.ansicht; if (ansicht === 'tipps' && !Z.einfuehrung) { Z.einfuehrung = true; speichern(); } if (ansicht === 'tagebuch') datum = heute(); zeichnen(); scrollTo(0, 0); return; }
   if (d.tag) { const neu = R.plusTage(datum, +d.tag); if (neu <= heute()) { datum = neu; zeichnen(); } return; }
   if (d.essen) return essenBlatt(d.essen);
   if (d.eintrag) { const en = (tagLesen(datum).e || []).find(x => x.id === d.eintrag); if (en) detailBlatt(en, { eintrag: en }); return; }
