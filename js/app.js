@@ -601,6 +601,7 @@ function startAnsicht() {
       <div class="drei"><label>Gewicht heute<input name="startKg" inputmode="decimal" value="${esc(v('kg', ''))}" required></label><label>Ziel (kg)<input name="zielKg" inputmode="decimal" value="${esc(v('ziel', '100'))}" required></label><label>Bonus (kg)<input name="bonusKg" inputmode="decimal" value="${esc(v('bonus', '97'))}" required></label></div>
       <label>Start des Plans<input name="start" type="date" value="${esc(v('start', heute()))}"></label>
       <p class="klein leise">Bis zum Start isst du auf Erhaltung und lernst die App kennen. Ab dem Start rechnet sie mit 500 kcal Defizit.</p>
+      <p class="klein leise">Bei Vorerkrankungen wie Nieren oder Diabetes oder wenn du regelmäßig Medikamente nimmst: Defizit und Eiweißmenge kurz mit deinem Arzt absprechen.</p>
       <button class="knopf" type="submit">Los geht's</button></form></div>`;
   document.getElementById('start-form').addEventListener('submit', e => {
     e.preventDefault();

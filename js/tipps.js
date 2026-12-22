@@ -76,6 +76,12 @@ export const TAGESTIPPS = [
   ['Kleine Teller', 'Ein kleinerer Teller sieht voller aus. Klingt banal, wirkt aber.'],
   ['Snacks mit Plan', 'Gute Snacks fürs Büro: Skyr, Harzer Käse, Beef Jerky, Äpfel, Gurke, Proteinriegel. Lieber mitnehmen als am Automaten entscheiden.'],
   ['Nicht zu schnell', 'Mehr als 1 kg pro Woche ist kein Erfolg, sondern ein Warnzeichen. Was zu schnell runtergeht, kostet Muskeln und Kraft.'],
+  ['Eiweiß verteilen', 'Drei bis vier Mahlzeiten mit je 40 bis 50 g Eiweiß nutzen die Muskeln besser als alles auf einmal am Abend.'],
+  ['Uhr-Kalorien', 'Sportuhren schätzen den Verbrauch oft zu hoch. Die App rechnet Schritte und Gym bewusst vorsichtig. Iss nicht zusätzlich zurück, was die Uhr anzeigt.'],
+  ['Kein Maxtest jede Woche', 'Im Defizit bringen ständige Maximalversuche wenig. Schwere Sätze mit 3 bis 6 Wiederholungen reichen. Wenn du ausgelaugt bist, streich zuerst Sätze, nicht Gewicht.'],
+  ['Gehen statt Cardio-Marathon', 'Viel hartes Cardio frisst die Erholung, die die Bank braucht. Gehen ist ideal: kostet Kalorien, aber kaum Regeneration.'],
+  ['Bank etwas schwächer?', 'Ein, zwei Kilo weniger auf der Bank sind in der Diät meist weniger Glykogen und Wasser, kein Muskel. Nach der Diät ist das schnell wieder da.'],
+  ['Ballaststoffe', 'Rund 30 g Ballaststoffe am Tag: Haferflocken, Vollkornbrot, Hülsenfrüchte, Gemüse. Sie sättigen lange und halten die Verdauung im Defizit in Gang.'],
   ['Die 100', 'Bei 110 kg sind 10 kg eine grüne Scheibe. Bei 0,5 kg pro Woche sind das gut 20 Wochen. Jede Woche im Plan ist ein Zwanzigstel davon.'],
 ];
 
