@@ -104,7 +104,7 @@ p { margin: 0; }
 /* Navigation unten */
 .nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: color-mix(in srgb, var(--flaeche) 94%, transparent);
   backdrop-filter: blur(12px); border-top: 1px solid var(--linie); padding-bottom: var(--unten); }
-.nav div { max-width: 540px; margin: 0 auto; display: grid; grid-template-columns: repeat(4, 1fr); }
+.nav div { max-width: 540px; margin: 0 auto; display: grid; grid-template-columns: repeat(3, 1fr); }
 .nav button { background: none; border: 0; padding: 9px 0 10px; display: grid; justify-items: center; gap: 2px; font-size: 11.5px; color: var(--leise); }
 .nav button svg { width: 24px; height: 24px; }
 .nav button.an { color: var(--gruen); font-weight: 600; }
@@ -195,3 +195,15 @@ details.sammlung summary { font-weight: 500; cursor: pointer; list-style: none; 
 details.sammlung summary::after { content: "+"; color: var(--leise); }
 details.sammlung[open] summary::after { content: "–"; }
 details.sammlung p { margin-top: 6px; font-size: 14px; color: var(--leise); }
+
+/* Tipp als Pop-up */
+.tipp-pop { border-left: 4px solid var(--leise); padding: 2px 0 0 14px; }
+.tipp-pop.art-warnung { border-color: var(--rot); } .tipp-pop.art-hinweis { border-color: var(--gelb); } .tipp-pop.art-lob, .tipp-pop.art-tipp { border-color: var(--gruen); }
+.tipp-pop h2 { margin-top: 6px; }
+.tipp-pop p:not(.klein) { margin-top: 6px; font-size: 15px; }
+.tipp-pop + .knopf, .tipp-pop .knopf { margin-top: 18px; }
+/* Profil: Anleitung als Tabelle, Einstellungen eingeklappt */
+.rechnung.anleitung td:first-child { font-weight: 600; padding-right: 14px; white-space: nowrap; vertical-align: top; }
+.rechnung.anleitung td:last-child { text-align: left; white-space: normal; color: var(--leise); }
+details.sammlung.oben { border-top: 0; padding: 0; }
+details.sammlung.oben summary { align-items: center; }

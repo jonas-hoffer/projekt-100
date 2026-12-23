@@ -1,6 +1,6 @@
 // Projekt 100 – Oberflaeche. Daten liegen nur auf dem Handy (localStorage).
 import * as R from './rechner.js';
-import { tippsFuer, tagestipp, TAGESTIPPS } from './tipps.js';
+import { popupTipp } from './tipps.js';
 import * as L from './lebensmittel.js';
 
 const SPEICHER = 'projekt100';
@@ -91,12 +91,25 @@ window.addEventListener('popstate', () => {
 
 // ---------- Ansichten ----------
 function zeichnen() {
-  const inhalt = { tagebuch, fortschritt, tipps: tippsAnsicht, profil: profilAnsicht }[ansicht]();
+  if (!['tagebuch', 'fortschritt', 'profil'].includes(ansicht)) ansicht = 'tagebuch';
+  const inhalt = { tagebuch, fortschritt, profil: profilAnsicht }[ansicht]();
   app.innerHTML = inhalt + navigation();
 }
 function navigation() {
   const b = (k, n) => `<button class="${ansicht === k ? 'an' : ''}" data-ansicht="${k}">${I[k]}<span>${n}</span></button>`;
-  return `<nav class="nav"><div>${b('tagebuch', 'Tagebuch')}${b('fortschritt', 'Fortschritt')}${b('tipps', 'Tipps')}${b('profil', 'Profil')}</div></nav>`;
+  return `<nav class="nav"><div>${b('tagebuch', 'Tagebuch')}${b('fortschritt', 'Fortschritt')}${b('profil', 'Profil')}</div></nav>`;
+}
+
+// Tipp als Pop-up nach dem Eintragen: hoechstens zwei am Tag, nur fuer heute
+function tippZeigen(meldung) {
+  if (datum !== heute()) return toast(meldung);
+  const h = heute();
+  const gezeigt = (Z.tippLog && Z.tippLog[h]) || [];
+  const t = popupTipp({ zustand: Z, datum: h, stunde: new Date().getHours(), istHeute: true }, gezeigt);
+  if (!t) return toast(meldung);
+  Z.tippLog = { [h]: [...gezeigt, t.id] }; speichern();
+  blatt({ titel: 'Tipp', halb: true, html: `<div class="tipp-pop art-${t.art}"><p class="klein leise">${esc(meldung)}</p>
+    <h2>${esc(t.titel)}</h2><p>${esc(t.text)}</p></div><button class="knopf" data-zu>Alles klar</button>` });
 }
 function phasenText(z) {
   const p = z.phase;
@@ -111,9 +124,6 @@ function tagebuch() {
   const uebrig = z.ziel - s.kcal, drueber = uebrig < 0;
   const umfang = 2 * Math.PI * 64, anteil = Math.min(1, s.kcal / z.ziel);
   const [phKl, phTx] = phasenText(z);
-  const istHeute = datum === heute();
-  const tipps = tippsFuer({ zustand: Z, datum, stunde: istHeute ? new Date().getHours() : 23, istHeute });
-  const zeigen = tipps.length ? tipps.slice(0, 2) : [tagestipp(datum)];
   const makro = (kl, name, ist, soll) => `<div class="makro ${kl}" style="color:var(--${kl})"><div class="name">${name}</div>
     <div class="balken"><i style="width:${Math.min(100, ist / soll * 100)}%"></i></div><div class="menge">${fmt(ist)} / ${fmt(soll)} g</div></div>`;
 
@@ -127,7 +137,7 @@ function tagebuch() {
         const w = R.eintragWerte(e);
         const menge = e.q === 'schnell' ? 'Schnelleintrag' : `${fmt(e.g)} g`;
         return `<li data-eintrag="${e.id}"><div class="n"><b>${esc(e.n)}</b><span>${menge} · ${fmt(w.p)} g Eiweiß</span></div><div class="k">${fmt(w.kcal)} kcal</div></li>`;
-      }).join('')}</ul>` : `<p class="leer">Noch nichts eingetragen.</p>`}</section>`;
+      }).join('')}</ul>` : ''}</section>`;
   }).join('');
 
   const wasser = t.wasser || 0, wz = Z.profil.wasserZiel || 3000, glas = 250, glaeser = Math.round(wz / glas);
@@ -147,24 +157,16 @@ function tagebuch() {
         <div class="mitte"><span class="zahl">${fmt(Math.abs(uebrig))}</span><span class="klein">${drueber ? 'kcal drüber' : 'kcal übrig'}</span></div></div>
       <div class="seite"><span class="zahl">${fmt(z.aktiv)}</span><span class="klein">Bewegung</span></div></div>
       <div class="makros">${makro('kh', 'Kohlenhydrate', s.c, z.kh)}${makro('ew', 'Eiweiß', s.p, z.eiweiss)}${makro('fett', 'Fett', s.f, z.fett)}</div>
-      <p class="klein leise" style="text-align:center;margin-top:12px">Tagesziel ${fmt(z.ziel)} kcal · <button class="link" style="padding:0" data-rechnung>so gerechnet</button></p>
+      <p class="klein leise" style="text-align:center;margin-top:12px">Ziel ${fmt(z.ziel)} kcal · <button class="link" style="padding:0" data-rechnung>so gerechnet</button></p>
     </section>
-
-    ${Z.einfuehrung ? '' : `<section class="karte"><h2>Willkommen bei Projekt 100</h2>
-      <p style="margin-top:6px">Dein Plan, die Spielregeln, alle Tipps und eine kurze Anleitung zur App stehen unter „Tipps“. Schau einmal rein, das dauert zwei Minuten.</p>
-      <div style="display:flex;gap:16px;margin-top:10px"><button class="link" style="padding:0" data-ansicht="tipps">Plan ansehen</button><button class="link" style="padding:0" data-einfuehrung-weg>Ausblenden</button></div></section>`}
-
-    <section class="karte"><div class="karte-kopf"><h2>Für dich</h2></div><div style="margin-top:10px">
-      ${zeigen.map(tippHtml).join('')}</div>
-      ${tipps.length > 2 ? `<button class="link" data-ansicht="tipps">Alle ${tipps.length} Hinweise</button>` : ''}</section>
 
     ${mahlzeiten}
 
     <section class="karte"><div class="karte-kopf"><h2>Bewegung</h2><span class="wert">+${fmt(z.aktiv)} kcal im Ziel</span></div>
       <div class="zeilen">
-        <div class="zeile"><div><div class="titel">Schritte</div><div class="unter">${t.schritte != null ? `+${fmt(z.schritte)} kcal über 3.000 Schritte` : 'Abends von Uhr oder Handy übernehmen'}</div></div>
+        <div class="zeile"><div><div class="titel">Schritte</div><div class="unter">${t.schritte != null ? `+${fmt(z.schritte)} kcal` : ''}</div></div>
           <button class="feld-knopf ${t.schritte == null ? 'leer' : ''}" data-schritte>${t.schritte != null ? fmt(t.schritte) : 'eintragen'}</button></div>
-        <div><div class="zeile" style="margin-bottom:8px"><div><div class="titel">Gym</div><div class="unter">${t.gym ? `+${fmt(z.gym)} kcal` : 'Heute trainiert?'}</div></div></div>
+        <div><div class="zeile" style="margin-bottom:8px"><div><div class="titel">Gym</div><div class="unter">${t.gym ? `+${fmt(z.gym)} kcal` : ''}</div></div></div>
           <div class="chips">${[0, 45, 60, 75, 90].map(m => `<button class="chip ${(t.gym || 0) === m ? 'an' : ''}" data-gym="${m}">${m ? m + ' min' : 'Kein Gym'}</button>`).join('')}</div></div>
       </div></section>
 
@@ -172,10 +174,9 @@ function tagebuch() {
       <div class="glaeser">${Array.from({ length: glaeser }, (_, i) => `<button class="glas ${wasser >= (i + 1) * glas ? 'voll' : ''}" data-glas="${i}" aria-label="${(i + 1) * 250} ml"></button>`).join('')}</div></section>
 
     <section class="karte"><div class="karte-kopf"><h2>Gewicht</h2></div>
-      <div class="zeilen"><div class="zeile"><div><div class="titel">Morgens gewogen</div><div class="unter">${trend ? `Wochenschnitt ${kg1(trend)} kg` : 'Nach der Toilette, vor dem Essen'}</div></div>
+      <div class="zeilen"><div class="zeile"><div><div class="titel">Heute</div><div class="unter">${trend ? `Schnitt ${kg1(trend)} kg` : ''}</div></div>
       <button class="feld-knopf ${t.kg ? '' : 'leer'}" data-gewicht>${t.kg ? kg1(t.kg) + ' kg' : 'eintragen'}</button></div></div></section>`;
 }
-function tippHtml(t) { return `<div class="tipp ${t.art}"><h3>${esc(t.titel)}</h3><p>${esc(t.text)}</p></div>`; }
 
 // ---------- Fortschritt ----------
 let bereich = 28;
@@ -197,11 +198,10 @@ function fortschritt() {
       </div></section>
     <section class="karte"><div class="karte-kopf"><h2>Kalorien, 14 Tage</h2><span class="wert">${eiweissTage()} Tage Eiweißziel</span></div>${kalorienDiagramm()}</section>
     <section class="karte"><div class="karte-kopf"><h2>Bankdrücken</h2><button class="plus" data-bank aria-label="Bank-Satz eintragen">${I.plus}</button></div>
-      <p class="klein leise" style="margin-top:4px">Einmal pro Woche den schwersten Satz. So sehen wir früh, ob das Defizit an die Kraft geht.</p>
       ${bankHtml()}</section>
     <section class="karte"><h2>Wochenabgleich</h2><p class="klein" style="margin-top:6px">${ab && ab.datum
-      ? `Letzter Abgleich am ${datumLang(ab.datum)}: Gemessen aus Essen und Waage verbrauchst du rund ${fmt(ab.gemessen)} kcal am Tag, die Formel sagt ${fmt(ab.formel)}. Die App rechnet deshalb mit ${ab.offset >= 0 ? '+' : ''}${fmt(ab.offset)} kcal Korrektur.`
-      : 'Sobald zwei Wochen mit Gewicht und Essen eingetragen sind, vergleicht die App jede Woche, was du gegessen hast, mit dem, was die Waage macht, und passt dein Tagesziel an. So gleicht sie Fehler der Formel aus.'}</p></section>`;
+      ? `Gemessen ${fmt(ab.gemessen)} kcal, Formel ${fmt(ab.formel)} kcal: Korrektur ${ab.offset >= 0 ? '+' : ''}${fmt(ab.offset)} kcal (${datumLang(ab.datum)}).`
+      : 'Startet, sobald zwei Wochen Essen und Gewicht eingetragen sind.'}</p></section>`;
 }
 function gewichtDiagramm() {
   const h = heute(), pr = Z.profil;
@@ -233,7 +233,7 @@ function eiweissTage() {
 function kalorienDiagramm() {
   const tage = Array.from({ length: 14 }, (_, i) => R.plusTage(heute(), i - 13));
   const daten = tage.map(d => ({ d, k: R.tagSummen(tagLesen(d)).kcal, z: R.tagesziel(Z, d).ziel }));
-  if (!daten.some(x => x.k)) return `<p class="hinweis-leer">Sobald du Essen einträgst, siehst du hier deine Tage gegen das Ziel.</p>`;
+  if (!daten.some(x => x.k)) return `<p class="hinweis-leer">Noch kein Essen eingetragen.</p>`;
   const max = Math.max(...daten.map(x => Math.max(x.k, x.z))) * 1.08;
   const B = 320, H = 130, un = 16, bw = (B - 4) / 14;
   return `<svg class="diagramm" viewBox="0 0 ${B} ${H}" role="img" aria-label="Kalorien je Tag gegen Tagesziel">
@@ -252,26 +252,17 @@ function bankHtml() {
     <div class="k">≈ ${kg1(R.e1rm(x.kg, x.wdh))} kg 1RM</div></li>`).join('')}</ul>`;
 }
 
-// ---------- Tipps ----------
-const SPIELREGELN = [
-  ['−500 kcal pro Tag', '1 kg Fett ≈ 7.700 kcal. Macht knapp ein halbes Kilo Fett pro Woche.'],
-  ['½ kg pro Woche, nicht schneller', 'Schneller kostet Muskeln und Kraft. Die ersten 1 bis 2 kg sind Wasser.'],
-  ['200 g Eiweiß', 'Vier Mahlzeiten mit je 50 g. Schützt die Muskeln im Defizit.'],
-  ['Schwer bleiben', 'Lieber einen Satz streichen als Kilos von der Stange nehmen.'],
-  ['10.000 Schritte', 'Bei dir rund 40 kcal je 1.000 Schritte, ohne das Training zu stören.'],
-  ['7 bis 8 Stunden Schlaf', 'Mit 5,5 Stunden ging in einer Studie mehr Muskel als Fett verloren.'],
-  ['Der Wochenschnitt zählt', 'Jeden Morgen wiegen. Die Waage schwankt um 1 bis 2 kg, der Schnitt nicht.'],
-  ['2 Wochen Pause nach Woche 10', 'Auf Erhaltung essen, Training normal. Danach weiter.'],
-];
-const BEDIENUNG = [
-  ['Essen eintragen', 'Bei jeder Mahlzeit auf +. Barcode scannen, nach Lebensmitteln suchen oder nur die Kalorien schnell eintragen. Was du oft isst, steht danach unter „Zuletzt“.'],
-  ['Morgens wiegen', 'Nach der Toilette, vor dem Essen. Unten im Tagebuch eintragen. Die App rechnet mit dem Wochenschnitt, nicht mit dem Einzelwert.'],
-  ['Abends Schritte und Gym', 'Schritte von der Uhr oder dem Handy eintragen, Gym-Minuten antippen. Dein Tagesziel steigt dann um das, was du verbraucht hast.'],
-  ['Der Wochenabgleich', 'Ab Woche 3 vergleicht die App jede Woche, was du gegessen hast, mit dem, was die Waage sagt, und passt dein Ziel an. Je ehrlicher du einträgst, desto genauer wird es.'],
-  ['Bankdrücken-Check', 'Unter Fortschritt einmal pro Woche den schwersten Satz eintragen. Fällt er zweimal hintereinander, sagt dir die App, was zu tun ist.'],
-  ['Auf den Startbildschirm', 'Im Chrome-Menü (drei Punkte oben rechts) „Zum Startbildschirm hinzufügen“ wählen. Dann öffnet sich die App wie jede andere.'],
+// ---------- Profil: Wissen, Plan, Einstellungen ----------
+const ANLEITUNG = [
+  ['Essen', 'Auf + bei der Mahlzeit: scannen, suchen oder nur Kalorien.'],
+  ['Wiegen', 'Jeden Morgen, unten im Tagebuch.'],
+  ['Bewegung', 'Abends Schritte und Gym eintragen, das Ziel steigt mit.'],
+  ['Abgleich', 'Ab Woche 3 passt die App dein Ziel an die Waage an.'],
+  ['Bank', 'Einmal pro Woche den schwersten Satz unter Fortschritt.'],
+  ['App-Symbol', 'Chrome-Menü, „Zum Startbildschirm hinzufügen“.'],
 ];
 const kgG = x => Number.isInteger(+x) ? String(+x) : kg1(x);
+const zeile2 = (a, b, kl = '') => `<tr class="${kl}"><td>${a}</td><td>${b}</td></tr>`;
 function planHtml() {
   const p = Z.profil, ab = p.startKg - p.zielKg;
   let wochen = Math.max(1, Math.ceil(ab * 7700 / (p.defizit * 7)));
@@ -279,60 +270,58 @@ function planHtml() {
   if (pause) wochen += p.pauseWochen;
   const monat = iso => R.ausIso(iso).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
   const kurz = iso => R.ausIso(iso).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' });
-  const pauseAb = R.plusTage(p.start, p.pauseNachWoche * 7);
-  const zeile = (a, b) => `<tr><td>${a}</td><td>${b}</td></tr>`;
-  return `<p style="margin-top:8px">${kgG(p.startKg)} → ${kgG(p.zielKg)} kg. 1 kg Fett sind rund 7.700 kcal. Mit ${fmt(p.defizit)} kcal am Tag unter deinem Bedarf
-      sind das knapp ${kg1(p.defizit * 7 / 7700)} kg pro Woche. Langsam genug, dass die Kraft bleibt.</p>
-    <table class="rechnung" style="margin-top:10px">
-      ${zeile('Start', kurz(p.start))}
-      ${pause ? zeile(`Pause, 2 Wochen`, `ab ${kurz(pauseAb)}`) : ''}
-      ${zeile(`${kgG(p.zielKg)} kg`, `etwa ${monat(R.plusTage(p.start, wochen * 7))}`)}
-      ${p.bonusKg < p.zielKg ? zeile(`Bonus ${kgG(p.bonusKg)} kg`, 'danach, wenn du willst') : ''}</table>
-    <p class="klein leise" style="margin-top:8px">Das ist die Rechnung auf dem Papier. Wann es wirklich so weit ist, zeigt die Prognose unter Fortschritt.</p>`;
+  return `<table class="rechnung">
+    ${zeile2('Start', kurz(p.start))}
+    ${pause ? zeile2('2 Wochen Pause', `ab ${kurz(R.plusTage(p.start, p.pauseNachWoche * 7))}`) : ''}
+    ${zeile2(`${kgG(p.zielKg)} kg`, `etwa ${monat(R.plusTage(p.start, wochen * 7))}`, 'summe')}
+    ${p.bonusKg < p.zielKg ? zeile2(`Bonus ${kgG(p.bonusKg)} kg`, 'danach') : ''}</table>`;
 }
-function tippsAnsicht() {
-  const h = heute();
-  const t = tippsFuer({ zustand: Z, datum: h, stunde: new Date().getHours(), istHeute: true });
-  return `<header class="kopf"><h1>Tipps</h1></header>
-    <section class="karte"><h2>Dein Plan</h2>${planHtml()}</section>
-    <section class="karte"><h2>So nutzt du die App</h2><div style="margin-top:6px">${BEDIENUNG.map(([a, b]) => `<details class="sammlung"><summary>${a}</summary><p>${b}</p></details>`).join('')}</div></section>
-    <section class="karte"><h2>Für dich heute</h2><div style="margin-top:10px">${t.length ? t.map(tippHtml).join('') : '<p class="klein leise">Gerade nichts Besonderes. Weiter so.</p>'}</div></section>
-    <section class="karte"><h2>Tipp des Tages</h2><div style="margin-top:10px">${tippHtml(tagestipp(h))}</div></section>
-    <section class="karte"><h2>Die Spielregeln</h2><div style="margin-top:6px">${SPIELREGELN.map(([a, b]) => `<details class="sammlung"><summary>${a}</summary><p>${b}</p></details>`).join('')}</div></section>
-    <section class="karte"><h2>Alle Tipps</h2><div style="margin-top:6px">${TAGESTIPPS.map(([a, b]) => `<details class="sammlung"><summary>${esc(a)}</summary><p>${esc(b)}</p></details>`).join('')}</div></section>`;
+function wissenHtml(z) {
+  const p = Z.profil;
+  return `<table class="rechnung">
+    ${zeile2('1 kg Fett', '7.700 kcal')}
+    ${zeile2(`${fmt(p.defizit)} kcal am Tag weniger`, `≈ ${kg1(p.defizit * 7 / 7700)} kg pro Woche`)}
+    ${zeile2('Schneller als 1 % pro Woche', 'kostet Muskeln')}
+    ${zeile2('Eiweiß', `${z.eiweiss} g am Tag`)}
+    ${zeile2('1.000 Schritte', `≈ ${fmt(R.schrittKcal(4000, z.kg))} kcal`)}
+    ${zeile2('Schlaf', '7 bis 8 Stunden')}
+    ${zeile2('An der Stange', 'schwer bleiben')}
+    ${zeile2('Es zählt', 'der Wochenschnitt')}</table>
+    <p class="klein leise" style="margin-top:10px">Vorerkrankungen oder Medikamente? Defizit und Eiweiß kurz mit dem Arzt absprechen.</p>`;
 }
-
-// ---------- Profil ----------
 function profilAnsicht() {
   const p = Z.profil, z = R.tagesziel(Z, heute());
   const sel = (name, werte, akt) => `<select name="${name}">${werte.map(([w, t]) => `<option value="${w}" ${String(akt) === String(w) ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
   return `<header class="kopf"><h1>Profil</h1></header>
-    <section class="karte"><h2>Dein Tagesbedarf heute</h2>${rechnungHtml(z)}</section>
-    <section class="karte"><h2>Ziele und Körper</h2>
+    <section class="karte"><h2>So viel darfst du heute</h2>${rechnungHtml(z)}</section>
+    <section class="karte"><h2>Dein Plan: ${kgG(p.startKg)} → ${kgG(p.zielKg)} kg</h2>${planHtml()}</section>
+    <section class="karte"><h2>Grundwissen</h2>${wissenHtml(z)}</section>
+    <section class="karte"><h2>So geht's</h2><table class="rechnung anleitung">${ANLEITUNG.map(([a, b]) => zeile2(a, b)).join('')}</table></section>
+    <section class="karte"><details class="sammlung oben"><summary><h2>Einstellungen</h2></summary>
       <form class="form" id="profil-form" style="margin-top:12px">
         <div class="zwei"><label>Größe (cm)<input name="groesse" inputmode="numeric" value="${p.groesse}"></label><label>Alter<input name="alter" inputmode="numeric" value="${p.alter}"></label></div>
         <div class="drei"><label>Start (kg)<input name="startKg" inputmode="decimal" value="${kg1(p.startKg)}"></label><label>Ziel (kg)<input name="zielKg" inputmode="decimal" value="${p.zielKg}"></label><label>Bonus (kg)<input name="bonusKg" inputmode="decimal" value="${p.bonusKg}"></label></div>
         <div class="zwei"><label>Start des Plans<input name="start" type="date" value="${p.start}"></label><label>Defizit pro Tag${sel('defizit', [[300, '300 kcal'], [400, '400 kcal'], [500, '500 kcal'], [600, '600 kcal']], p.defizit)}</label></div>
         <div class="zwei"><label>Diätpause${sel('pauseNachWoche', [[8, 'nach Woche 8'], [10, 'nach Woche 10'], [12, 'nach Woche 12'], [0, 'keine']], p.pauseNachWoche)}</label><label>Wasser pro Tag${sel('wasserZiel', [[2000, '2 l'], [2500, '2,5 l'], [3000, '3 l']], p.wasserZiel)}</label></div>
-        <button class="knopf" type="submit">Speichern</button></form></section>
-    <section class="karte"><h2>Daten</h2><p class="klein leise" style="margin-top:6px">Alles liegt nur auf diesem Handy. Eine Sicherung im Monat schadet nicht, zum Beispiel per WhatsApp an dich selbst.</p>
+        <button class="knopf" type="submit">Speichern</button></form></details></section>
+    <section class="karte"><h2>Daten</h2><p class="klein leise" style="margin-top:6px">Alles liegt nur auf diesem Handy.</p>
       <div class="knoepfe"><button class="knopf zweit" data-export>Sicherung herunterladen</button>
       <label class="knopf zweit" style="text-align:center">Sicherung einspielen<input type="file" accept="application/json" data-import hidden></label>
       <button class="knopf gefahr" data-loeschen>Alle Daten löschen</button></div></section>
-    <section class="karte"><h2>Über die App</h2><p class="klein leise" style="margin-top:6px">Projekt 100 kg, Teil 2. Gebaut von Jonas zu Weihnachten 2026.<br><br>
-      Rechengrundlage: Mifflin-St Jeor (Grundumsatz), 0,5 kcal je kg und km Gehen, 7.700 kcal je kg Fett, Helms u. a. 2014, Garthe u. a. 2011, Murphy &amp; Koehler 2022, Morton u. a. 2018, Nedeltcheva u. a. 2010, Byrne u. a. 2018.<br><br>
-      Lebensmitteldaten: Bundeslebensmittelschlüssel 4.0, Max Rubner-Institut (2025), Lizenz CC BY 4.0. Produkte per Barcode: Open Food Facts, Lizenz ODbL, Daten von Freiwilligen, ohne Gewähr.</p></section>`;
+    <p class="klein leise" style="margin:18px 4px 0">Projekt 100 kg, Teil 2 · von Jonas, Weihnachten 2026.<br>
+      Grundlagen: Mifflin-St Jeor, Helms 2014, Garthe 2011, Murphy &amp; Koehler 2022, Morton 2018, Nedeltcheva 2010, Byrne 2018.
+      Daten: Bundeslebensmittelschlüssel 4.0 (MRI, CC BY 4.0), Open Food Facts (ODbL, ohne Gewähr).</p>`;
 }
 function rechnungHtml(z) {
   const zeile = (a, b, kl = '') => `<tr class="${kl}"><td>${a}</td><td>${b}</td></tr>`;
   return `<table class="rechnung">
     ${zeile(`Grundumsatz bei ${kg1(z.kg)} kg`, fmt(z.grund) + ' kcal')}
-    ${zeile('× 1,2 für den Alltag', fmt(z.basis) + ' kcal')}
+    ${zeile('× 1,2 Alltag', fmt(z.basis) + ' kcal')}
     ${zeile('+ Schritte über 3.000', fmt(z.schritte) + ' kcal')}
     ${zeile('+ Gym', fmt(z.gym) + ' kcal')}
-    ${z.offset ? zeile('+ Korrektur aus dem Wochenabgleich', (z.offset > 0 ? '+' : '') + fmt(z.offset) + ' kcal') : ''}
+    ${z.offset ? zeile('+ Wochenabgleich', (z.offset > 0 ? '+' : '') + fmt(z.offset) + ' kcal') : ''}
     ${zeile('= Verbrauch', fmt(z.erhaltung) + ' kcal')}
-    ${zeile(z.defizit ? '− Defizit' : '− Defizit (gerade Pause)', fmt(z.defizit) + ' kcal')}
+    ${zeile(z.defizit ? '− Defizit' : z.phase.name === 'vorbereitung' ? '− Defizit (ab Start)' : z.phase.name === 'pause' ? '− Defizit (Pause)' : '− Defizit (Ziel erreicht)', fmt(z.defizit) + ' kcal')}
     ${zeile('Tagesziel', fmt(z.ziel) + ' kcal', 'summe')}</table>
     <p class="klein leise" style="margin-top:8px">Eiweiß ${z.eiweiss} g · Fett ${z.fett} g · Kohlenhydrate ${z.kh} g</p>`;
 }
@@ -342,8 +331,7 @@ app.addEventListener('click', e => {
   const b = e.target.closest('button, li[data-eintrag], li[data-bank-weg]');
   if (!b) return;
   const d = b.dataset;
-  if ('einfuehrungWeg' in d) { Z.einfuehrung = true; speichern(); zeichnen(); return; }
-  if (d.ansicht) { ansicht = d.ansicht; if (ansicht === 'tipps' && !Z.einfuehrung) { Z.einfuehrung = true; speichern(); } if (ansicht === 'tagebuch') datum = heute(); zeichnen(); scrollTo(0, 0); return; }
+  if (d.ansicht) { ansicht = d.ansicht; if (ansicht === 'tagebuch') datum = heute(); zeichnen(); scrollTo(0, 0); return; }
   if (d.tag) { const neu = R.plusTage(datum, +d.tag); if (neu <= heute()) { datum = neu; zeichnen(); } return; }
   if (d.essen) return essenBlatt(d.essen);
   if (d.eintrag) { const en = (tagLesen(datum).e || []).find(x => x.id === d.eintrag); if (en) detailBlatt(en, { eintrag: en }); return; }
@@ -356,10 +344,9 @@ app.addEventListener('click', e => {
   if ('schritte' in d) return zahlBlatt({ titel: 'Schritte', wert: tagLesen(datum).schritte, einheit: 'Schritte', chips: [3000, 5000, 8000, 10000, 12000],
     speichern: v => { tagSchreiben(datum).schritte = v == null ? null : Math.round(v); } });
   if ('gewicht' in d) return zahlBlatt({ titel: 'Gewicht', wert: tagLesen(datum).kg, einheit: 'kg', dezimal: true,
-    hinweis: 'Morgens nach der Toilette, vor dem Essen. Einzelwerte schwanken, gezählt wird der Wochenschnitt.',
+    hinweis: 'Morgens, vor dem Essen.',
     speichern: v => { tagSchreiben(datum).kg = v; }, pruefen: v => v == null || (v > 40 && v < 250) });
-  if ('rechnung' in d) return blatt({ titel: 'So ist dein Ziel gerechnet', halb: true, html: `<h2>So ist dein Ziel gerechnet</h2>${rechnungHtml(R.tagesziel(Z, datum))}
-    <p class="klein leise" style="margin-top:10px">Trägst du Schritte und Gym ein, steigt das Ziel. Jede Woche vergleicht die App dein Essen mit der Waage und korrigiert die Formel.</p>
+  if ('rechnung' in d) return blatt({ titel: 'So gerechnet', halb: true, html: `<h2>So gerechnet</h2>${rechnungHtml(R.tagesziel(Z, datum))}
     <div class="knoepfe"><button class="knopf zweit" data-zu>Schließen</button></div>` });
   if ('bereich' in d) { bereich = +d.bereich; zeichnen(); return; }
   if ('bank' in d) return bankBlatt();
@@ -524,7 +511,7 @@ function detailBlatt(le, { mahl, eintrag } = {}) {
       }
       speichern();
       alleZu();
-      zeichnen(); toast(eintrag ? 'Gespeichert' : `Zu ${MAHL[m]} hinzugefügt`);
+      zeichnen(); if (eintrag) toast('Gespeichert'); else tippZeigen(`Zu ${MAHL[m]} hinzugefügt`);
     }
   });
 }
@@ -533,7 +520,7 @@ function blank(le) { const { s, s2, id, m, g, h, ...rest } = le; return rest; }
 
 function schnellBlatt(mahl) {
   const el = blatt({ titel: 'Schnell eintragen', halb: true, html: `<h2>Nur Kalorien eintragen</h2>
-    <p class="klein leise" style="margin-top:4px">Für Restaurant, Kantine oder wenn es schnell gehen muss. Grob schätzen ist besser als nichts.</p>
+    <p class="klein leise" style="margin-top:4px">Grob schätzen reicht.</p>
     <form class="form" style="margin-top:12px"><label>Bezeichnung<input name="n" placeholder="z. B. Kantine Mittag"></label>
     <div class="zwei"><label>Kalorien<input name="k" inputmode="numeric" required></label><label>Eiweiß (g, wenn bekannt)<input name="p" inputmode="decimal"></label></div>
     <button class="knopf" type="submit">Hinzufügen</button></form>` });
@@ -544,13 +531,13 @@ function schnellBlatt(mahl) {
     const t = tagSchreiben(datum);
     t.e.push({ id: Math.random().toString(36).slice(2, 10), m: mahl, g: 100, h: new Date().getHours(), q: 'schnell',
       n: f.get('n') || 'Schnelleintrag', k, p: zahlAus(f.get('p')) || 0, c: 0, f: 0, z: 0, b: 0, t: null });
-    speichern(); alleZu(); zeichnen(); toast(`Zu ${MAHL[mahl]} hinzugefügt`);
+    speichern(); alleZu(); zeichnen(); tippZeigen(`Zu ${MAHL[mahl]} hinzugefügt`);
   });
 }
 
 function eigenesBlatt({ mahl, barcode = '' }) {
   const el = blatt({ titel: 'Eigenes Lebensmittel', html: `
-    ${barcode ? `<p class="klein leise" style="margin-bottom:12px">Der Barcode ${esc(barcode)} ist bei Open Food Facts nicht bekannt. Trag die Werte von der Verpackung ein, dann kennt die App ihn beim nächsten Scan.</p>` : ''}
+    ${barcode ? `<p class="klein leise" style="margin-bottom:12px">Barcode ${esc(barcode)} ist nicht bekannt. Werte von der Verpackung eintragen, dann kennt die App ihn.</p>` : ''}
     <form class="form"><label>Name<input name="n" required placeholder="z. B. Mamas Gulasch"></label>
       <p class="klein leise">Nährwerte je 100 g, wie auf der Verpackung</p>
       <div class="zwei"><label>Kalorien<input name="k" inputmode="decimal" required></label><label>Eiweiß (g)<input name="p" inputmode="decimal"></label></div>
@@ -629,13 +616,12 @@ function startAnsicht() {
       <text x="100" y="160" text-anchor="middle" fill="#fff" font-family="Big Shoulders Display" font-weight="800" font-size="24" letter-spacing="3">KG</text>
       <circle cx="100" cy="100" r="29" fill="#AEB4BA"/><circle cx="100" cy="100" r="25" fill="#D3D7DB"/><circle cx="100" cy="100" r="14.5" fill="#F3F4F5"/></svg>
     <h1>Projekt 100 kg<br>Teil 2</h1>
-    <p class="unter">Eine Scheibe runter. Prüf kurz deine Daten, dann geht's los.</p>
+    <p class="unter">Eine Scheibe runter.</p>
     <form class="form" id="start-form">
       <div class="zwei"><label>Größe (cm)<input name="groesse" inputmode="numeric" value="${esc(v('gr', ''))}" required></label><label>Alter<input name="alter" inputmode="numeric" value="${esc(v('alter', ''))}" required></label></div>
       <div class="drei"><label>Gewicht heute<input name="startKg" inputmode="decimal" value="${esc(v('kg', ''))}" required></label><label>Ziel (kg)<input name="zielKg" inputmode="decimal" value="${esc(v('ziel', '100'))}" required></label><label>Bonus (kg)<input name="bonusKg" inputmode="decimal" value="${esc(v('bonus', '97'))}" required></label></div>
       <label>Start des Plans<input name="start" type="date" value="${esc(v('start', heute()))}"></label>
-      <p class="klein leise">Bis zum Start isst du auf Erhaltung und lernst die App kennen. Ab dem Start rechnet sie mit 500 kcal Defizit.</p>
-      <p class="klein leise">Bei Vorerkrankungen wie Nieren oder Diabetes oder wenn du regelmäßig Medikamente nimmst: Defizit und Eiweißmenge kurz mit deinem Arzt absprechen.</p>
+      <p class="klein leise">Vorerkrankungen oder Medikamente? Defizit und Eiweiß kurz mit dem Arzt absprechen.</p>
       <button class="knopf" type="submit">Los geht's</button></form></div>`;
   document.getElementById('start-form').addEventListener('submit', e => {
     e.preventDefault();
