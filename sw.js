@@ -1,6 +1,6 @@
 // Offline-Betrieb: App-Huelle und Lebensmittelliste aus dem Cache, Open Food Facts immer live.
-const VERSION = 'p100-20261223a';
-const HUELLE = ['./', 'index.html', 'css/app.css?v=20261223a', 'js/app.js?v=20261223a', 'js/rechner.js', 'js/tipps.js',
+const VERSION = 'p100-20261223b';
+const HUELLE = ['./', 'index.html', 'css/app.css?v=20261223b', 'js/app.js?v=20261223b', 'js/rechner.js', 'js/tipps.js',
   'js/lebensmittel.js', 'daten/bls.json', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {

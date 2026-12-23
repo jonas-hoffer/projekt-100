@@ -6,7 +6,7 @@ export const KCAL_JE_KG = 7700;
 export const SCHRITT_GRUNDLINIE = 3000;      // steckt schon im Faktor 1,2
 const KCAL_JE_KG_SCHRITT = 0.5 * 0.00075;    // 0,5 kcal/kg/km bei 0,75 m Schrittlaenge
 const GYM_MET_NETTO = 2.5;                   // 3,5 MET minus Ruhe, grobe Schaetzung
-const MINDESTZIEL = 1800;                    // Untergrenze, darunter leiden Muskeln und Alltag
+export const MINDESTZIEL = 1800;                    // Untergrenze, darunter leiden Muskeln und Alltag
 
 // ---------- Datum ----------
 export function iso(d) {

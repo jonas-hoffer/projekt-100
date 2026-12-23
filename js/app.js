@@ -3,7 +3,11 @@ import * as R from './rechner.js';
 import { popupTipp } from './tipps.js';
 import * as L from './lebensmittel.js';
 
-const SPEICHER = 'projekt100';
+// Probelauf (#...&probe): eigener Speicher je Browser-Tab, echte Daten bleiben unberuehrt
+const PROBE_START = new URLSearchParams(location.hash.slice(1)).has('probe');
+if (PROBE_START) { sessionStorage.setItem('p100probe', '1'); localStorage.removeItem('projekt100-probe'); }
+const PROBE = sessionStorage.getItem('p100probe') === '1';
+const SPEICHER = PROBE ? 'projekt100-probe' : 'projekt100';
 const MAHL = { f: 'Frühstück', m: 'Mittagessen', a: 'Abendessen', s: 'Snacks' };
 const MAHL_KURZ = { f: 'Frühstück', m: 'Mittag', a: 'Abend', s: 'Snack' };
 const app = document.getElementById('app');
@@ -93,7 +97,7 @@ window.addEventListener('popstate', () => {
 function zeichnen() {
   if (!['tagebuch', 'fortschritt', 'profil'].includes(ansicht)) ansicht = 'tagebuch';
   const inhalt = { tagebuch, fortschritt, profil: profilAnsicht }[ansicht]();
-  app.innerHTML = inhalt + navigation();
+  app.innerHTML = (PROBE ? '<p class="probe">Probelauf · echte Daten bleiben unberührt</p>' : '') + inhalt + navigation();
 }
 function navigation() {
   const b = (k, n) => `<button class="${ansicht === k ? 'an' : ''}" data-ansicht="${k}">${I[k]}<span>${n}</span></button>`;
@@ -263,17 +267,21 @@ const ANLEITUNG = [
 ];
 const kgG = x => Number.isInteger(+x) ? String(+x) : kg1(x);
 const zeile2 = (a, b, kl = '') => `<tr class="${kl}"><td>${a}</td><td>${b}</td></tr>`;
-function planHtml() {
-  const p = Z.profil, ab = p.startKg - p.zielKg;
-  let wochen = Math.max(1, Math.ceil(ab * 7700 / (p.defizit * 7)));
-  const pause = p.pauseNachWoche && wochen > p.pauseNachWoche;
+const monat = iso => R.ausIso(iso).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+// Datum, an dem das Ziel auf dem Papier erreicht ist (inkl. Diaetpause)
+function planRechnen(p, defizit = p.defizit) {
+  let wochen = Math.max(1, Math.ceil((p.startKg - p.zielKg) * R.KCAL_JE_KG / (defizit * 7)));
+  const pause = !!p.pauseNachWoche && wochen > p.pauseNachWoche;
   if (pause) wochen += p.pauseWochen;
-  const monat = iso => R.ausIso(iso).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+  return { pause, ziel: R.plusTage(p.start, wochen * 7) };
+}
+function planHtml() {
+  const p = Z.profil, { pause, ziel } = planRechnen(p);
   const kurz = iso => R.ausIso(iso).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' });
   return `<table class="rechnung">
     ${zeile2('Start', kurz(p.start))}
     ${pause ? zeile2('2 Wochen Pause', `ab ${kurz(R.plusTage(p.start, p.pauseNachWoche * 7))}`) : ''}
-    ${zeile2(`${kgG(p.zielKg)} kg`, `etwa ${monat(R.plusTage(p.start, wochen * 7))}`, 'summe')}
+    ${zeile2(`${kgG(p.zielKg)} kg`, `etwa ${monat(ziel)}`, 'summe')}
     ${p.bonusKg < p.zielKg ? zeile2(`Bonus ${kgG(p.bonusKg)} kg`, 'danach') : ''}</table>`;
 }
 function wissenHtml(z) {
@@ -301,7 +309,7 @@ function profilAnsicht() {
       <form class="form" id="profil-form" style="margin-top:12px">
         <div class="zwei"><label>Größe (cm)<input name="groesse" inputmode="numeric" value="${p.groesse}"></label><label>Alter<input name="alter" inputmode="numeric" value="${p.alter}"></label></div>
         <div class="drei"><label>Start (kg)<input name="startKg" inputmode="decimal" value="${kg1(p.startKg)}"></label><label>Ziel (kg)<input name="zielKg" inputmode="decimal" value="${p.zielKg}"></label><label>Bonus (kg)<input name="bonusKg" inputmode="decimal" value="${p.bonusKg}"></label></div>
-        <div class="zwei"><label>Start des Plans<input name="start" type="date" value="${p.start}"></label><label>Defizit pro Tag${sel('defizit', [[300, '300 kcal'], [400, '400 kcal'], [500, '500 kcal'], [600, '600 kcal']], p.defizit)}</label></div>
+        <div class="zwei"><label>Start des Plans<input name="start" type="date" value="${p.start}"></label><label>Defizit pro Tag${sel('defizit', Array.from({ length: 11 }, (_, i) => 250 + i * 50).map(w => [w, w === 500 ? '500 kcal (empfohlen)' : w + ' kcal']), p.defizit)}</label></div>
         <div class="zwei"><label>Diätpause${sel('pauseNachWoche', [[8, 'nach Woche 8'], [10, 'nach Woche 10'], [12, 'nach Woche 12'], [0, 'keine']], p.pauseNachWoche)}</label><label>Wasser pro Tag${sel('wasserZiel', [[2000, '2 l'], [2500, '2,5 l'], [3000, '3 l']], p.wasserZiel)}</label></div>
         <button class="knopf" type="submit">Speichern</button></form></details></section>
     <section class="karte"><h2>Daten</h2><p class="klein leise" style="margin-top:6px">Alles liegt nur auf diesem Handy.</p>
@@ -605,36 +613,93 @@ function scannerBlatt(mahl) {
   })();
 }
 
-// ---------- Begruessung ----------
+// ---------- Einrichtung: 4 kurze Schritte ----------
+const SCHEIBE = `<svg class="scheibe" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="99" fill="#0C6A33"/><circle cx="100" cy="100" r="93" fill="#128C45"/>
+  <circle cx="100" cy="100" r="74" fill="none" stroke="#0C6A33" stroke-width="1.2"/>
+  <text x="100" y="68" text-anchor="middle" fill="#fff" font-family="Big Shoulders Display" font-weight="900" font-size="44">10</text>
+  <text x="100" y="160" text-anchor="middle" fill="#fff" font-family="Big Shoulders Display" font-weight="800" font-size="24" letter-spacing="3">KG</text>
+  <circle cx="100" cy="100" r="29" fill="#AEB4BA"/><circle cx="100" cy="100" r="25" fill="#D3D7DB"/><circle cx="100" cy="100" r="14.5" fill="#F3F4F5"/></svg>`;
 function startAnsicht() {
   const h = new URLSearchParams(location.hash.slice(1));
   const v = (k, d) => h.get(k) || d;
-  app.innerHTML = `<div class="start">
-    <svg class="scheibe" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="99" fill="#0C6A33"/><circle cx="100" cy="100" r="93" fill="#128C45"/>
-      <circle cx="100" cy="100" r="74" fill="none" stroke="#0C6A33" stroke-width="1.2"/>
-      <text x="100" y="68" text-anchor="middle" fill="#fff" font-family="Big Shoulders Display" font-weight="900" font-size="44">10</text>
-      <text x="100" y="160" text-anchor="middle" fill="#fff" font-family="Big Shoulders Display" font-weight="800" font-size="24" letter-spacing="3">KG</text>
-      <circle cx="100" cy="100" r="29" fill="#AEB4BA"/><circle cx="100" cy="100" r="25" fill="#D3D7DB"/><circle cx="100" cy="100" r="14.5" fill="#F3F4F5"/></svg>
-    <h1>Projekt 100 kg<br>Teil 2</h1>
-    <p class="unter">Eine Scheibe runter.</p>
-    <form class="form" id="start-form">
-      <div class="zwei"><label>Größe (cm)<input name="groesse" inputmode="numeric" value="${esc(v('gr', ''))}" required></label><label>Alter<input name="alter" inputmode="numeric" value="${esc(v('alter', ''))}" required></label></div>
-      <div class="drei"><label>Gewicht heute<input name="startKg" inputmode="decimal" value="${esc(v('kg', ''))}" required></label><label>Ziel (kg)<input name="zielKg" inputmode="decimal" value="${esc(v('ziel', '100'))}" required></label><label>Bonus (kg)<input name="bonusKg" inputmode="decimal" value="${esc(v('bonus', '97'))}" required></label></div>
-      <label>Start des Plans<input name="start" type="date" value="${esc(v('start', heute()))}"></label>
-      <p class="klein leise">Vorerkrankungen oder Medikamente? Defizit und Eiweiß kurz mit dem Arzt absprechen.</p>
-      <button class="knopf" type="submit">Los geht's</button></form></div>`;
-  document.getElementById('start-form').addEventListener('submit', e => {
-    e.preventDefault();
-    const f = new FormData(e.target), n = k => zahlAus(f.get(k));
-    if (['groesse', 'alter', 'startKg', 'zielKg', 'bonusKg'].some(k => n(k) == null)) return toast('Bitte alle Felder ausfüllen.');
-    Z.profil = { groesse: n('groesse'), alter: n('alter'), startKg: n('startKg'), zielKg: n('zielKg'), bonusKg: n('bonusKg'),
-      start: f.get('start') || heute(), defizit: 500, pauseNachWoche: 10, pauseWochen: 2, wasserZiel: 3000 };
-    tagSchreiben(heute()).kg = n('startKg');
-    speichern();
-    history.replaceState(null, '', location.pathname);
-    navigator.storage?.persist?.();
-    zeichnen();
-  });
+  const neu = { groesse: v('gr', ''), alter: v('alter', ''), startKg: v('kg', ''), zielKg: v('ziel', '100'), bonusKg: v('bonus', '97'),
+    start: v('start', heute()), defizit: 500 };
+  let schritt = 1;
+  const kopf = n => `<div class="schritte">${[1, 2, 3, 4].map(i => `<i class="${i <= n ? 'an' : ''}"></i>`).join('')}</div><p class="schritt-nr">Schritt ${n} von 4</p>`;
+  const weiter = (text = 'Weiter') => `<div class="start-knoepfe">${schritt > 1 ? '<button class="link" type="button" data-zurueck>Zurück</button>' : ''}<button class="knopf" type="submit">${text}</button></div>`;
+  const zahlen = () => ({ groesse: zahlAus(neu.groesse), alter: zahlAus(neu.alter), startKg: zahlAus(neu.startKg), zielKg: zahlAus(neu.zielKg), bonusKg: zahlAus(neu.bonusKg) });
+
+  function tempo(d) {
+    const z = zahlen();
+    const erh = R.grundumsatz(z.startKg, z.groesse, z.alter) * 1.2;
+    const ziel = Math.max(Math.round(erh - d), R.MINDESTZIEL), echt = Math.round(erh) - ziel;
+    const plan = planRechnen({ ...z, start: neu.start, pauseNachWoche: 10, pauseWochen: 2 }, echt);
+    const urteil = d < 400 ? ['langsam', 'Geht auch, dauert nur länger.'] : d <= 600 ? ['gut', 'Schnell genug, die Kraft bleibt.'] : ['schnell', 'Zu schnell: kostet Muskeln und Kraft.'];
+    return { ziel, kgWoche: echt * 7 / R.KCAL_JE_KG, datum: plan.ziel, urteil };
+  }
+  function tempoHtml() {
+    const t = tempo(neu.defizit);
+    return `<p class="urteil ${t.urteil[0]}">${t.urteil[1]}</p>
+      <table class="rechnung">
+        ${zeile2('Pro Woche', `≈ ${kg1(t.kgWoche)} kg`)}
+        ${zeile2(`${kgG(zahlAus(neu.zielKg))} kg`, `etwa ${monat(t.datum)}`)}
+        ${zeile2('Essen pro Tag', `≈ ${fmt(t.ziel)} kcal`, 'summe')}</table>
+      <p class="klein leise" style="margin-top:8px">Plus Schritte und Gym. Vorerkrankungen oder Medikamente? Kurz mit dem Arzt absprechen.</p>`;
+  }
+
+  const kopfTempo = () => `<div class="tempo-zahl"><b>−${fmt(neu.defizit)}</b> kcal am Tag</div>
+      <button type="button" class="empfohlen ${neu.defizit === 500 ? 'an' : ''}" data-empf>Empfohlen: 500</button>`;
+  const tempoNeu = () => { document.getElementById('tempo-kopf').innerHTML = kopfTempo(); document.getElementById('tempo').innerHTML = tempoHtml(); };
+  function zeigen() {
+    const z = zahlen();
+    let html = '';
+    if (schritt === 1) html = `${SCHEIBE}<h1>Projekt 100 kg<br>Teil 2</h1><p class="unter">Eine Scheibe runter.</p>${kopf(1)}
+      <h2 class="start-titel">Deine Daten</h2>
+      <div class="zwei"><label>Größe (cm)<input name="groesse" inputmode="numeric" value="${esc(neu.groesse)}" required></label><label>Alter<input name="alter" inputmode="numeric" value="${esc(neu.alter)}" required></label></div>
+      <div class="drei"><label>Gewicht heute<input name="startKg" inputmode="decimal" value="${esc(neu.startKg)}" required></label><label>Ziel (kg)<input name="zielKg" inputmode="decimal" value="${esc(neu.zielKg)}" required></label><label>Bonus (kg)<input name="bonusKg" inputmode="decimal" value="${esc(neu.bonusKg)}" required></label></div>
+      <label>Start des Plans<input name="start" type="date" value="${esc(neu.start)}"></label>${weiter()}`;
+    if (schritt === 2) html = `${kopf(2)}<h2 class="start-titel">Dein Tempo</h2>
+      <p class="merksatz">1 kg Fett = 7.700 kcal</p>
+      <div id="tempo-kopf">${kopfTempo()}</div>
+      <input type="range" id="regler" min="250" max="750" step="50" value="${neu.defizit}" aria-label="Defizit pro Tag">
+      <div class="skala"><span>langsam</span><span>schnell</span></div>
+      <div id="tempo">${tempoHtml()}</div>${weiter()}`;
+    if (schritt === 3) html = `${kopf(3)}<h2 class="start-titel">Wiegen</h2>
+      <ul class="punkte"><li>Jeden Morgen</li><li>Nach der Toilette, vor dem Essen</li><li>Immer gleiche Waage, wenig an</li>
+      <li>1 bis 2 kg Schwankung sind normal. Es zählt der Wochenschnitt.</li></ul>${weiter()}`;
+    if (schritt === 4) html = `${kopf(4)}<h2 class="start-titel">Essen tracken</h2>
+      <ul class="punkte"><li>Alles eintragen, auch Öl, Soßen und Getränke</li><li>Die ersten 2 Wochen mit Küchenwaage wiegen</li>
+      <li><b>${fmt(2 * z.zielKg)} g Eiweiß</b> am Tag, rund ${fmt(Math.round(2 * z.zielKg / 4 / 5) * 5)} g pro Mahlzeit</li><li>Grob schätzen ist besser als weglassen</li></ul>
+      <p class="klein leise" style="margin-top:14px">Als App aufs Handy: Chrome-Menü ⋮, „Zum Startbildschirm hinzufügen“.</p>${weiter('Los geht\'s')}`;
+    app.innerHTML = `<div class="start">${PROBE ? '<p class="probe">Probelauf · echte Daten bleiben unberührt</p>' : ''}<form class="form" id="start-form">${html}</form></div>`;
+    scrollTo(0, 0);
+    const form = document.getElementById('start-form');
+    form.addEventListener('input', e => {
+      if (e.target.id === 'regler') { neu.defizit = +e.target.value; tempoNeu(); }
+      else if (e.target.name) neu[e.target.name] = e.target.value;
+    });
+    form.addEventListener('click', e => {
+      if (e.target.closest('[data-empf]')) { neu.defizit = 500; document.getElementById('regler').value = 500; tempoNeu(); }
+      if (e.target.closest('[data-zurueck]')) { schritt--; zeigen(); }
+    });
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      if (schritt === 1) {
+        const z = zahlen();
+        if (Object.values(z).some(x => x == null)) return toast('Bitte alle Felder ausfüllen.');
+        if (!(z.startKg > z.zielKg && z.zielKg >= z.bonusKg)) return toast('Gewicht, Ziel und Bonus prüfen.');
+      }
+      if (schritt < 4) { schritt++; return zeigen(); }
+      const z = zahlen();
+      Z.profil = { ...z, start: neu.start || heute(), defizit: neu.defizit, pauseNachWoche: 10, pauseWochen: 2, wasserZiel: 3000 };
+      tagSchreiben(heute()).kg = z.startKg;
+      speichern();
+      history.replaceState(null, '', location.pathname);
+      navigator.storage?.persist?.();
+      zeichnen();
+    });
+  }
+  zeigen();
 }
 
 // ---------- Start ----------
